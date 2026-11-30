@@ -28,6 +28,7 @@ import { musicAudioStream, musicAnalysisOptions, musicCueOptions, musicDecodeOpt
 import { auditFilm } from './mcp/film-audit.mjs';
 import { projectPage } from './mcp/project-pages.mjs';
 import { timelineSource } from './mcp/timeline-source.mjs';
+import { validateAudioTrim } from './mcp/audio-trim.mjs';
 
 const project=resolve(process.env.VIDEOMAKER_PROJECT || process.cwd());
 const require=createRequire(import.meta.url);
@@ -583,6 +584,7 @@ async function timelineAdvanced(name,args){
    return src;
   });
  }
+ for (const op of ops) if (op.op === 'insert' && op.clip?.time) await verifyExplicitAudioTrim(op.clip.src, op.clip.time);
  return guardedTimelineOps(args.revision,ops,{operation:name,operations:ops.length});
 }
 
@@ -604,6 +606,19 @@ async function timelineGetClip(args){
  }
  throw Error('Clip not found');
 }
+async function verifyExplicitAudioTrim(src,time){
+  if(clipKind(src)!=='sound')return;
+  let duration;
+  try {
+    const data=JSON.parse((await exec('ffprobe',[
+      '-v','error','-show_entries','format=duration','-of','json',resolve(project,src)
+    ],15000)).toString('utf8'));
+    duration=Number(data.format?.duration);
+  } catch (error) {
+    throw Error('Could not verify source audio duration for '+src+': '+String(error?.message??error).slice(0,200));
+  }
+  validateAudioTrim(time,duration,src);
+}
 async function timelineAssetEdit(name,args){
  if(typeof args?.revision!=='string'||!/^[a-f0-9]{16}$/.test(args.revision))throw Error('Invalid timeline revision');
  if(name==='timeline_remove_clip'){
@@ -619,6 +634,7 @@ async function timelineAssetEdit(name,args){
  if(!doc.value)throw Error('Invalid film.html');
  if(doc.rev!==args.revision)throw Error('Stale timeline revision; inspect again');
  if(args.track!==undefined&&args.track>=doc.value.tracks.length)throw Error('Target track does not exist. Omit track to let Studio create a track automatically'+(doc.value.tracks.length===0?' in this empty project':'')+'.');
+ if(args.time)await verifyExplicitAudioTrim(src,args.time);
  const clip={src,...(args.time?{time:args.time}:{})};
  const op={op:'insert',clip,at:args.at,...(args.track!==undefined?{track:args.track}:{})};
  return guardedTimelineOps(args.revision,[op],{operation:name,source:src,at:args.at});
