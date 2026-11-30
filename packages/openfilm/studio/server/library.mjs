@@ -36,6 +36,7 @@ import { fileURLToPath } from 'node:url';
 import { communityCatalog, communityReady, fetchCommunity, isCommunity, refreshCommunity } from './community-library.mjs';
 import { setSharedPref, sharedHome, sharedPref } from '../../src/locations.mjs';
 import { isObject3DBuiltInFile, ensureObject3DBuiltIn } from '../../src/object3d-built-in.mjs';
+import { importedObject3DCatalog, isLocalObject3DFile } from '../../src/object3d-import.mjs';
 
 export { refreshCommunity };
 
@@ -170,7 +171,7 @@ export function fetchLibrary(/** @type {unknown} */ rel) {
  * @param {{ id: string, music?: string }} item
  */
 export function partsOf(item) {
-  return [...((isObject3DBuiltInFile(item.id) || isCommunity(item.id) || PUBLISHED.some((part) => item.id.startsWith(part))) ? [item.id] : []), ...(typeof item.music === 'string' ? [item.music] : [])];
+  return [...((isObject3DBuiltInFile(item.id) || isLocalObject3DFile(item.id) || isCommunity(item.id) || PUBLISHED.some((part) => item.id.startsWith(part))) ? [item.id] : []), ...(typeof item.music === 'string' ? [item.music] : [])];
 }
 
 /** Of the things `ids`, those not all here yet (to be fetched before they are put in). @param {unknown} ids */
@@ -235,6 +236,7 @@ export function libraryIndex() {
   const own = /** @type {{ version: number, groups: Record<string, unknown[]>, items: unknown[] }} */ (read('index.json', { version: 1, groups: {}, items: [] }));
   const more = /** @type {({ groups?: Record<string, { id: string }[]>, items?: unknown[] } | null)[]} */ (catalogFiles().map((name) => read(name, null)));
   more.push(communityCatalog());
+  more.push(importedObject3DCatalog(libraryCache()));
   const parts = [own, ...more];
   if (merged && merged.parts.length === parts.length && merged.parts.every((p, i) => p === parts[i])) return merged.index;
   const groups = { ...own.groups };
