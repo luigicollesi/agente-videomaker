@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, copyFile, mkdir, mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises';
-import { join, basename, extname, resolve, dirname } from 'node:path';
+import { join, basename, resolve } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { libraryCache } from '../studio/server/library.mjs';
 
@@ -123,16 +123,27 @@ function itemFromManifest(m){
   still:true,tags:['3d','glb','imported',...(m.parts??[]).slice(0,8)]};
 }
 /** The installed library file is separate from the checked-in library catalog. */
+let cachedCatalog=null;
 export function importedObject3DCatalog(cacheRoot=libraryCache()){
  const path=join(resolve(cacheRoot),'object3d-local','catalog.json');
+ let mtime;
+ try{mtime=statSyncLocal(path).mtimeMs}catch{
+  if(cachedCatalog?.path===path&&cachedCatalog.mtime===null)return cachedCatalog.value;
+  const value={version:1,groups:{object3d:[]},items:[]};
+  cachedCatalog={path,mtime:null,value};return value;
+ }
+ if(cachedCatalog?.path===path&&cachedCatalog.mtime===mtime)return cachedCatalog.value;
  try{
-  const json=JSON.parse(readFileSyncLocal(path));
-  if(json?.version===1&&Array.isArray(json.items))return json;
+  const json=JSON.parse(readFileSyncLocal(path,'utf8'));
+  if(json?.version===1&&Array.isArray(json.items)){
+   cachedCatalog={path,mtime,value:json};return json;
+  }
  }catch{}
- return {version:1,groups:{object3d:[]},items:[]};
+ const value={version:1,groups:{object3d:[]},items:[]};
+ cachedCatalog={path,mtime,value};return value;
 }
 // Synchronous read allows the existing libraryIndex() API to stay synchronous.
-import { readFileSync as readFileSyncLocal } from 'node:fs';
+import { readFileSync as readFileSyncLocal, statSync as statSyncLocal } from 'node:fs';
 
 /**
  * Install a ZIP or single GLB into the user's private library cache. Idempotent
