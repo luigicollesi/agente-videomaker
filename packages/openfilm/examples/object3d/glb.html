@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root { --clip-length: 8; --object3d-material-overrides: {}; }
+html,body { margin:0;width:100%;height:100%;overflow:hidden;background:transparent; }
+canvas { display:block;width:100%;height:100%;pointer-events:none; }
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head><body>
+<canvas id="scene" width="960" height="540" aria-label="Imported 3D model"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from './vendor/addons/loaders/GLTFLoader.js';
+import { createScene3D } from './object3d-scene.mjs';
+
+const canvas=document.querySelector('#scene'),root=document.documentElement;
+const view=createScene3D({THREE,aspect:canvas.width/canvas.height});
+const renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true,preserveDrawingBuffer:true});
+renderer.setClearColor(0x000000,0);
+const gltf=await new GLTFLoader().loadAsync('./model.glb');
+if(!gltf.scene)throw Error('Imported GLB has no scene');
+const holder=new THREE.Group();
+const original=gltf.scene;
+holder.add(original);
+original.updateMatrixWorld(true);
+const bounds=new THREE.Box3().setFromObject(original);
+if(bounds.isEmpty())throw Error('Imported GLB has no visible bounds');
+const extent=bounds.getSize(new THREE.Vector3());
+const maxDimension=Math.max(extent.x,extent.y,extent.z);
+if(!Number.isFinite(maxDimension)||maxDimension<=0)throw Error('Imported GLB has invalid dimensions');
+original.position.sub(bounds.getCenter(new THREE.Vector3()));
+holder.scale.setScalar(3/maxDimension);
+view.addObject('imported-glb',holder);
+const originals=new Map();
+const meshes=[];
+original.traverse(node=>{
+ if(!node.isMesh)return;
+ meshes.push(node);
+ const materials=Array.isArray(node.material)?node.material:[node.material];
+ const copies=materials.map((material,i)=>{
+  if(!material)return material;
+  const copy=material.clone();
+  if(!copy.name)copy.name='Material_'+meshes.length+'_'+i;
+  originals.set(copy,{color:copy.color?.clone(),roughness:copy.roughness,metalness:copy.metalness});
+  return copy;
+ });
+ node.material=Array.isArray(node.material)?copies:copies[0];
+});
+const mixer=gltf.animations.length?new THREE.AnimationMixer(original):null;
+if(mixer)for(const clip of gltf.animations)mixer.clipAction(clip).play();
+const keys=[
+ {time:0,position:[0,0,8],target:[0,0,0],fov:45},
+ {time:4,position:[5,2,6],target:[0,0,0],fov:45,easing:'ease-in-out'},
+ {time:8,position:[0,0,8],target:[0,0,0],fov:45,easing:'ease-in-out'}
+];
+let stopped=false;
+function overrides(){
+ const value=getComputedStyle(root).getPropertyValue('--object3d-material-overrides').trim();
+ try {
+  const json=JSON.parse(value||'{}');
+  if(!json||typeof json!=='object'||Array.isArray(json))return {};
+  return json;
+ }catch{return {}}
+}
+function applyMaterials(){
+ const settings=overrides();
+ for(const [material,base] of originals){
+  const chosen=settings[material.name];
+  const spec=typeof chosen==='string'?{color:chosen}:chosen&&typeof chosen==='object'?chosen:{};
+  if(base.color&&material.color){
+   material.color.copy(base.color);
+   if(typeof spec.color==='string'&&/^#[0-9a-f]{6}$/i.test(spec.color))material.color.set(spec.color);
+  }
+  if(typeof base.roughness==='number')material.roughness=Number.isFinite(spec.roughness)?Math.max(0,Math.min(1,spec.roughness)):base.roughness;
+  if(typeof base.metalness==='number')material.metalness=Number.isFinite(spec.metalness)?Math.max(0,Math.min(1,spec.metalness)):base.metalness;
+ }
+}
+async function frame(time){
+ if(stopped)return;
+ const width=Math.max(1,canvas.clientWidth||canvas.width),height=Math.max(1,canvas.clientHeight||canvas.height);
+ if(canvas.width!==width||canvas.height!==height)renderer.setSize(width,height,false);
+ view.resize(width/height);
+ const value=parseFloat(getComputedStyle(root).getPropertyValue('--clip-length'));
+ const duration=Number.isFinite(value)&&value>0?value:8;
+ const seconds=Number.isFinite(Number(time))?Number(time):0;
+ const t=Math.max(0,Math.min(8,seconds/duration*8));
+ view.frame(t,keys);
+ if(mixer)mixer.setTime(Math.max(0,seconds));
+ applyMaterials();
+ renderer.clear();
+ if(seconds>=0&&seconds<duration)renderer.render(view.scene,view.camera);
+}
+const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();
+function hitTest(x,y){
+ if(stopped||![x,y].every(Number.isFinite)||x<0||x>1||y<0||y>1)return false;
+ pointer.set(x*2-1,1-y*2);
+ raycaster.setFromCamera(pointer,view.camera);
+ return raycaster.intersectObject(holder,true).length>0;
+}
+function dispose(){
+ if(stopped)return;
+ stopped=true;
+ if(mixer)mixer.stopAllAction();
+ view.dispose();
+ for(const mesh of meshes){
+  mesh.geometry?.dispose();
+  for(const material of (Array.isArray(mesh.material)?mesh.material:[mesh.material]))material?.dispose();
+ }
+ renderer.dispose();
+}
+window.__object3dComponent={scene:view.scene,camera:view.camera,renderer,hitTest,dispose,kind:'glb',meshCount:meshes.length,animationCount:gltf.animations.length};
+window.__object3dHitTest=hitTest;
+window.film={ready:Promise.resolve(),frame,frameReadsOverrides:true};
+await frame(0);
+</script></body></html>
