@@ -17,7 +17,7 @@ import { useLanguage, useT } from '@/i18n';
 import { studioHost } from '@/lib/host';
 import {
   BUILT_IN, TEXT_COMPONENT, askHere, builtInItem, prepareLibraryItem, isLibraryItemReady, libraryDragItem, libraryUrl, mayNeedFetch, nameOf, posterUrl, prepareTemplatePreview, previewUrl, templateExamplePath, templatePreviewUrl, toggleFavorite,
-  useLibraryFavorites, useLibraryHere, useLibraryIndex, type HereState, type LibraryCategory, type LibraryItem,
+  useLibraryFavorites, useLibraryHere, useLibraryIndex, refreshLibraryIndex, type HereState, type LibraryCategory, type LibraryItem,
 } from '@/lib/library';
 import { clearResourceDrag, dragPicture, setResourceDragData } from '@/lib/resource-drag';
 import { useLibraryVoices, type LibraryVoice, type VoiceAccess } from '@/lib/library-voices';
@@ -142,6 +142,8 @@ export function LibraryDrawer({ media, mediaScope, onMediaScope, mediaRequest, a
   const [presets, , dropPreset] = useSavedLooks();
   const [folded, setFolded] = React.useState(SHOWN.folded);
   const [query, setQuery] = React.useState('');
+  const object3dUpload = React.useRef<HTMLInputElement>(null);
+  const [object3dImport, setObject3dImport] = React.useState<{busy:boolean;notice:string;failed:boolean}>({busy:false,notice:'',failed:false});
   /* the skill whose page is shown in place of the skills' tiles */
   const [skillOpen, setSkillOpen] = React.useState<string | null>(null);
   /* the source the list is narrowed to (SourceChips), all of them by default */
@@ -323,6 +325,28 @@ export function LibraryDrawer({ media, mediaScope, onMediaScope, mediaRequest, a
     void prepareLibraryItem(it.id).then((ok) => { if (ok) actions.add(it); else onDownloadFailed(); });
   };
 
+  const importObject3D = async (file: File) => {
+    if(!/\.(glb|zip)$/i.test(file.name)||file.size>128*1024*1024){
+      setObject3dImport({busy:false,notice:'Selecione um GLB ou ZIP de até 128 MB.',failed:true});return;
+    }
+    setObject3dImport({busy:true,notice:'Importando modelos localmente…',failed:false});
+    try{
+      const response=await fetch('/api/library/object3d/import',{
+        method:'POST',
+        headers:{'content-type':file.name.toLowerCase().endsWith('.zip')?'application/zip':'model/gltf-binary',
+          'x-object3d-filename':file.name},
+        body:file
+      });
+      const data=await response.json() as {installed?:number;skipped?:number;error?:string;message?:string};
+      if(!response.ok)throw Error(data.error??data.message??'Falha na importação');
+      await refreshLibraryIndex();
+      SHOWN.group.object3d='imports';
+      setGroup('imports');setQuery('');setSource('');
+      setObject3dImport({busy:false,notice:`${data.installed??0} modelos importados; ${data.skipped??0} já existentes.`,failed:false});
+    }catch(error){
+      setObject3dImport({busy:false,notice:String(error instanceof Error?error.message:error),failed:true});
+    }
+  };
   const onKey = (e: React.KeyboardEvent) => {
     if ((e.target as HTMLElement).closest('input, button, [role="slider"]') || !pickedItem) return;
     if (e.key === 'Escape') { e.preventDefault(); closePreview(); }
@@ -537,9 +561,22 @@ export function LibraryDrawer({ media, mediaScope, onMediaScope, mediaRequest, a
                     className="min-w-0 flex-1 bg-transparent text-[12.5px] text-[var(--text)] outline-none placeholder:text-[var(--text-faint)]"
                   />
                 </label>
+                {cat === 'object3d' ? (
+                  <>
+                    <input ref={object3dUpload} type="file" accept=".zip,.glb,application/zip,model/gltf-binary"
+                      className="hidden" aria-label="Importar modelos 3D"
+                      onChange={(e)=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void importObject3D(file);}} />
+                    <button type="button" disabled={object3dImport.busy}
+                      onClick={()=>object3dUpload.current?.click()}
+                      className="h-8 shrink-0 rounded-md bg-[var(--bg-field)] px-2 text-xs font-medium text-[var(--text)] hover:bg-[var(--bg-hover)] disabled:opacity-50">
+                      {object3dImport.busy?'Importando…':'Importar ZIP / GLB'}
+                    </button>
+                  </>
+                ) : null}
                 {/* the person's own skills come in here, the app's way (a link or a folder) */}
                 {cat === 'skill' && skillLine === 'installed' && studioHost?.skills?.add ? <ImportButton onClick={studioHost.skills.add} /> : null}
               </div>
+              {cat==='object3d'&&object3dImport.notice?<div role={object3dImport.failed?'alert':'status'} className={`px-3 pb-1 text-xs ${object3dImport.failed?'text-red-500':'text-[var(--text-muted)]'}`}>{object3dImport.notice}</div>:null}
               {cat !== 'skill' && cat !== 'voice' && !(cat === 'text' && (group === NEW_TEXT || group === PRESETS)) ? <SourceChips sources={sources} value={source} onChange={setSource} /> : null}
               {/* the starred things of the text category: its looks, or its templates */}
               {cat === 'text' && group === FAVORITES && !q ? (
