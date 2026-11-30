@@ -51,7 +51,8 @@ test('installed private GLB loads, renders, hit-tests, seeks and recolors in Chr
   await page.waitForFunction(()=>Boolean(window.film&&window.__object3dComponent),null,{timeout:25000});
   const actual=await page.evaluate(async()=>{
    const c=window.__object3dComponent;
-   const mesh=c.scene.children.flatMap(x=>x.children??[]).flatMap(x=>x.children??[]).find(x=>x.isMesh);
+   let mesh;
+   c.scene.traverse(node=>{if(node.isMesh)mesh=node;});
    const canvas=document.querySelector('canvas'),gl=canvas.getContext('webgl2');
    const pixel=async t=>{
     await window.film.frame(t);
