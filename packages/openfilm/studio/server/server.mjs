@@ -456,7 +456,8 @@ export async function startStudio({ port = 4747, key, openBrowser = systemBrowse
           if (size > max) throw new HttpError(413, 'Object3D import exceeds 128 MiB');
           chunks.push(chunk);
         }
-        const name = String(req.headers['x-object3d-filename'] ?? '').slice(0, 255);
+        let name = String(req.headers['x-object3d-filename'] ?? '').slice(0, 255);
+        try{name=decodeURIComponent(name)}catch{throw new HttpError(400,'Invalid model filename')}
         try {
           const result = await installObject3DArchive(Buffer.concat(chunks), { filename: name || 'model.glb' });
           return json(res, 200, result);
