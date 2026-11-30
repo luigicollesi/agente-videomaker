@@ -2,6 +2,8 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, resolve, relative, isAbsolute, sep } from 'node:path';
 import { OBJECT3D_BUILTINS, getObject3DBuiltIn } from './object3d-built-in.mjs';
+import { importedObject3DCatalog, installObject3DFile } from './object3d-import.mjs';
+import { libraryCache } from '../studio/server/library.mjs';
 const ID=/^[a-z0-9][a-z0-9_-]{0,63}$/;
 export async function listObject3D(root=join(import.meta.dirname,'../library/object3d')){
   const base=resolve(root);
@@ -28,21 +30,44 @@ export async function inspectObject3D(id,root){
   if(!item)throw Error('Object3D asset is not installed');
   return item;
 }
-/** Discover native procedural objects and installed GLBs through the same agent API. */
+/** Read locally imported private GLB names and semantic material/mesh metadata. */
+async function localModels(){
+ const catalog=importedObject3DCatalog();
+ const found=[];
+ for(const item of catalog.items){
+   if(typeof item.id!=='string'||!item.id.startsWith('object3d-local/'))continue;
+   const dir=join(libraryCache(),item.id);
+   try{
+     const meta=JSON.parse(await readFile(join(dir,'manifest.json'),'utf8'));
+     if(meta.id!==item.id.slice('object3d-local/'.length))continue;
+     found.push({id:item.id,name:meta.name,type:'glb',category:'object3d',
+       parts:meta.parts??[],materials:meta.materials??[],animations:meta.animations??[],
+       textureCount:meta.textureCount??0,editable:true,path:'openfilm/'+item.id});
+   }catch{}
+ }
+ return found;
+}
+/** Discover native procedural objects and private installed GLBs through the same agent API. */
 export async function listObject3DAvailable(){
- return [...OBJECT3D_BUILTINS,...await listObject3D()];
+ return [...OBJECT3D_BUILTINS,...await localModels(),...await listObject3D()];
 }
 export async function inspectObject3DAvailable(id){
  const builtIn=getObject3DBuiltIn(id);
  if(builtIn)return builtIn;
+ const local=(await localModels()).find(item=>item.id===id);
+ if(local)return local;
  return inspectObject3D(id);
 }
 export async function object3DCommand(args){
   const [action,id]=args;
   if(action==='list')return {ok:true,lines:[JSON.stringify(await listObject3DAvailable())]};
+  if(action==='install'&&args.length===2){
+    const receipt=await installObject3DFile(args[1]);
+    return {ok:true,lines:[JSON.stringify(receipt)]};
+  }
   if(action==='take'&&args.length===3){
     const project=resolve(args[1]),assetId=args[2];
-    if(!getObject3DBuiltIn(assetId))throw Error('Unknown built-in Object3D asset');
+    if(!(await listObject3DAvailable()).some(item=>item.id===assetId&&(item.type==='procedural'||item.id.startsWith('object3d-local/'))))throw Error('Object3D asset is not installed');
     if(!(await stat(join(project,'film.html')).catch(()=>null))?.isFile())throw Error('Object3D take requires a film.html project');
     const {takeSaved}=await import('../studio/server/saved.mjs');
     const taken=await takeSaved(project,'openfilm/'+assetId);
@@ -62,5 +87,5 @@ export async function object3DCommand(args){
     const frames=orbitCameraKeyframes({radius:Number(radius),duration:Number(duration),startAzimuth:Number(startAzimuth),endAzimuth:Number(endAzimuth),elevation:Number(elevation)});
     return {ok:true,lines:[JSON.stringify({status:'planned',applied:false,keyframes:frames})]};
   }
-  return {ok:false,usage:true,lines:['Usage: videomaker object3d list | inspect <asset-id> | take <project-folder> object3d/<cube|sphere> | demo <new-folder> | orbit <radius> <duration> [startAzimuth] [endAzimuth] [elevation]']};
+  return {ok:false,usage:true,lines:['Usage: videomaker object3d list | inspect <asset-id> | install <zip-or-glb> | take <project-folder> <asset-id> | demo <new-folder> | orbit <radius> <duration> [startAzimuth] [endAzimuth] [elevation]']};
 }
