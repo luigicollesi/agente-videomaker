@@ -33,6 +33,7 @@ holder.scale.setScalar(3/maxDimension);
 view.addObject('imported-glb',holder);
 const originals=new Map();
 const meshes=[];
+let unnamedMaterialIndex=0;
 original.traverse(node=>{
  if(!node.isMesh)return;
  meshes.push(node);
@@ -40,7 +41,7 @@ original.traverse(node=>{
  const copies=materials.map((material,i)=>{
   if(!material)return material;
   const copy=material.clone();
-  if(!copy.name)copy.name='Material_'+meshes.length+'_'+i;
+  if(!copy.name)copy.name='Material_'+unnamedMaterialIndex++;
   originals.set(copy,{color:copy.color?.clone(),roughness:copy.roughness,metalness:copy.metalness});
   return copy;
  });
