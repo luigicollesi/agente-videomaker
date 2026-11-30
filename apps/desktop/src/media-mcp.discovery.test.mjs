@@ -72,7 +72,7 @@ test('MCP reads canvas in compact pages and searches native library', {timeout:6
   assert.ok(search.results.length<=3);
   const sounds=await ok('library_search',{kind:'sound',query:'whoosh',limit:10});
   assert.ok(sounds.results.some(item=>Number.isFinite(item.duration_ms)&&item.duration_ms>0));
-  for(const item of sounds.results.filter(x=>item.duration_ms!=null)){
+  for(const item of sounds.results.filter(item=>item.duration_ms!=null)){
     assert.equal(item.duration_seconds,item.duration_ms/1000,'MCP library search must not round a sound beyond file length');
   }
   const invalidTake=await call('library_take',{kind:'effect',id:'nonexistent/not-a-real-library-item'});
