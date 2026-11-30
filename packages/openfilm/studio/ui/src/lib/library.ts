@@ -94,6 +94,12 @@ function readIndex(): Promise<LibraryIndex | null> {
   return reading;
 }
 
+/** Force a fresh index after a local Object3D import, keeping the existing subscribers. */
+export function refreshLibraryIndex(): Promise<LibraryIndex | null> {
+  readAt=0;
+  return readIndex();
+}
+
 /** The library's index, once read (null before). */
 export function useLibraryIndex(refresh = false): LibraryIndex | null {
   const seen = React.useSyncExternalStore(
