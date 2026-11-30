@@ -56,6 +56,7 @@ import { addTextFont, isFontFile, projectFonts, resolveIn } from './project-font
 import { FILM_PAGE, PageFrameError, closePageFrames, compoundSound, filmPoster, pageFacts, pageFrame, warmFilmPoster } from './pageframes.mjs';
 import { COVER_FRAME_W, CoverError, clearCover, readCover, readCoverBody, setCover, setCoverFromFile } from './cover.mjs';
 import { BUILT_IN, fetchItem, libraryFavorites, libraryFileFetched, libraryIndex, libraryVoices, notHere, refreshCommunity, setLibraryFavorites } from './library.mjs';
+import { installObject3DArchive } from '../../src/object3d-import.mjs';
 import { SavedError, TEXT_COMPONENT, TEXT_OWN_FONTS, bundlePoster, libraryPath, libraryRel, libraryRoot as savedLibrary, listLibrary, bringClip, saveClip, saveFile, saveGroup, takeSaved } from './saved.mjs';
 import { FILM_FILE, clipKind, isPage } from '../../src/film-doc.mjs';
 import { listenLocal } from '../../src/host.mjs';
@@ -442,6 +443,26 @@ export async function startStudio({ port = 4747, key, openBrowser = systemBrowse
       if (parts.length === 1 && req.method === 'GET') {
         await refreshCommunity();
         return json(res, 200, libraryIndex());
+      }
+      if (parts[1] === 'object3d' && parts[2] === 'import' && parts.length === 3 && req.method === 'POST') {
+        const max = 128 * 1024 * 1024;
+        const type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+        if (!['application/zip', 'application/octet-stream', 'model/gltf-binary'].includes(type))
+          throw new HttpError(415, 'Import a ZIP archive or GLB file');
+        let size = 0;
+        const chunks = [];
+        for await (const chunk of req) {
+          size += chunk.length;
+          if (size > max) throw new HttpError(413, 'Object3D import exceeds 128 MiB');
+          chunks.push(chunk);
+        }
+        const name = String(req.headers['x-object3d-filename'] ?? '').slice(0, 255);
+        try {
+          const result = await installObject3DArchive(Buffer.concat(chunks), { filename: name || 'model.glb' });
+          return json(res, 200, result);
+        } catch (error) {
+          throw new HttpError(400, String(error?.message ?? 'Invalid 3D assets').slice(0, 500));
+        }
       }
       if (parts[1] === 'voices' && parts.length === 2 && req.method === 'GET') return json(res, 200, libraryVoices());
       if (parts[1] === 'file' && parts.length === 2 && req.method === 'GET') return sendMedia(req, res, await libraryFileFetched(url.searchParams.get('path')), { check: true });
