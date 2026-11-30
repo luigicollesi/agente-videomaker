@@ -80,7 +80,9 @@ function extractZipGLBs(buffer){
   total+=size;
   if(total>MAX_UPLOAD||found.length>=MAX_ITEMS)throw Error('Too many GLB assets in ZIP');
   const compressed=buffer.subarray(start,start+packed);
-  const bytes=compression===0?Buffer.from(compressed):inflateRawSync(compressed,{maxOutputLength:MAX_FILE+1});
+  let bytes;
+  try{bytes=compression===0?Buffer.from(compressed):inflateRawSync(compressed,{maxOutputLength:MAX_FILE+1});}
+  catch{throw Error('Corrupted ZIP model: '+filename)}
   if(bytes.length!==size||crc32(bytes)!==expectedCrc)throw Error('Corrupted ZIP model: '+filename);
   found.push({filename,bytes});
  }
