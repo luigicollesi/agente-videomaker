@@ -34,11 +34,12 @@ jobs:
           node --check packages/openfilm/src/object3d-scene.mjs
           node --check packages/openfilm/src/object3d-demo.mjs
           node --check packages/openfilm/src/object3d-built-in.mjs
+          node --check packages/openfilm/src/object3d-import.mjs
           node --check apps/desktop/src/media-mcp.mjs
           node --check packages/openfilm/bin/openfilm.mjs
       - name: Object3D and legacy category regression
         run: |
-          node --test packages/openfilm/src/object3d-camera.test.mjs packages/openfilm/src/object3d-catalog.test.mjs packages/openfilm/src/object3d-scene.test.mjs packages/openfilm/src/object3d-demo.test.mjs packages/openfilm/src/object3d-built-in.test.mjs
+          node --test packages/openfilm/src/object3d-camera.test.mjs packages/openfilm/src/object3d-catalog.test.mjs packages/openfilm/src/object3d-scene.test.mjs packages/openfilm/src/object3d-demo.test.mjs packages/openfilm/src/object3d-built-in.test.mjs packages/openfilm/src/object3d-import.test.mjs
           node --test packages/openfilm/studio/ui/src/lib/library-categories.test.ts
       - name: Native Object3D library integration
         run: node --test --test-name-pattern='Object3D' packages/openfilm/studio/server/library.test.mjs
