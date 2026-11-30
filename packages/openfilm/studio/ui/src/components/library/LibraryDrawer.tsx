@@ -334,7 +334,7 @@ export function LibraryDrawer({ media, mediaScope, onMediaScope, mediaRequest, a
       const response=await fetch('/api/library/object3d/import',{
         method:'POST',
         headers:{'content-type':file.name.toLowerCase().endsWith('.zip')?'application/zip':'model/gltf-binary',
-          'x-object3d-filename':file.name},
+          'x-object3d-filename':encodeURIComponent(file.name)},
         body:file
       });
       const data=await response.json() as {installed?:number;skipped?:number;error?:string;message?:string};
@@ -557,7 +557,7 @@ export function LibraryDrawer({ media, mediaScope, onMediaScope, mediaRequest, a
                   <input
                     value={query}
                     onChange={(e) => { stopHover(); setQuery(e.target.value); }}
-                    placeholder={t('assetDrawer.search').replace('{what}', t(`assetDrawer.cat_${cat}`))}
+                    placeholder={t('assetDrawer.search').replace('{what}', cat==='object3d'?'Object 3D':t(`assetDrawer.cat_${cat}`))}
                     className="min-w-0 flex-1 bg-transparent text-[12.5px] text-[var(--text)] outline-none placeholder:text-[var(--text-faint)]"
                   />
                 </label>
