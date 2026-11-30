@@ -38,7 +38,7 @@ const schema={type:'object',properties:{path:{type:'string',description:'Media p
 const tools=[
  {name:'inspect_image',description:'Inspect an image from this project Media. Returns visual image content, not a filename description.',inputSchema:schema},
  {name:'inspect_video',description:'Inspect a video from this project Media. Returns timestamped image frames. Sampled frames do not guarantee exact event boundaries.',inputSchema:{type:'object',properties:{...schema.properties,start:{type:'number',minimum:0},end:{type:'number',minimum:0},max_frames:{type:'integer',minimum:1,maximum:24}},required:['path']}},
- {name:'library_search',description:'Search built-in free offline media library; concise ranked results, no terminal or copied assets.',inputSchema:{type:'object',properties:{kind:{type:'string',enum:['music','sound','transition','effect','filter','sticker','text','template']},query:{type:'string',minLength:1},limit:{type:'integer',minimum:1,maximum:20},duration:{type:'number',minimum:0}},required:['kind','query'],additionalProperties:false}},
+ {name:'library_search',description:'Search built-in free offline media library. Returns exact duration_ms and duration_seconds from catalog; never round up source trims. No terminal or copied assets.',inputSchema:{type:'object',properties:{kind:{type:'string',enum:['music','sound','transition','effect','filter','sticker','text','template']},query:{type:'string',minLength:1},limit:{type:'integer',minimum:1,maximum:20},duration:{type:'number',minimum:0}},required:['kind','query'],additionalProperties:false}},
  {name:'canvas_manage_board',description:'Create, rename or trash a Canvas board through authenticated Studio. Revision required for rename/delete; deletion needs explicit confirmation.',inputSchema:{type:'object',properties:{action:{type:'string',enum:['create','rename','delete']},board:{type:'string'},revision:{type:'string'},name:{type:'string'},from:{type:'string'},from_revision:{type:'string'},confirm_delete:{type:'boolean'}},required:['action'],additionalProperties:false}},
  {name:'captions_transcribe',description:'Transcribe 1–3 pending audio sources via the configured Studio provider. May incur provider costs. Call only after explicit user approval.',inputSchema:{type:'object',properties:{srcs:{type:'array',items:{type:'string'},minItems:1,maxItems:3},external_approved:{type:'boolean'}},required:['srcs','external_approved'],additionalProperties:false}},
  {name:'captions_translate',description:'Translate film subtitles using the configured Studio provider. May incur costs; user approval required.',inputSchema:{type:'object',properties:{language:{type:'string'},external_approved:{type:'boolean'}},required:['language','external_approved'],additionalProperties:false}},
@@ -352,7 +352,7 @@ async function libraryTool(args){
  const found=await searchLibrary(args.kind,args.query.trim(),{limit,duration:args.duration});
  const results=found.found.map(({item})=>({
   id:item.id,name:item.name?.en??item.id,kind:item.kind,
-  ...(item.durationMs!=null?{duration_seconds:Math.round(item.durationMs/1000*10)/10}:{}),
+  ...(item.durationMs!=null?{duration_seconds:item.durationMs/1000,duration_ms:item.durationMs}:{}),
   ...(item.bpm!=null?{bpm:item.bpm}:{}),
   ...(item.energy!=null?{energy:item.energy}:{}),
   ...(item.loop!=null?{loop:item.loop}:{})
