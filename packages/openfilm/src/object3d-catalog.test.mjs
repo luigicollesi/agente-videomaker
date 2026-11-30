@@ -45,6 +45,6 @@ test('native cube and sphere are discoverable and CLI import copies only the req
   assert.equal(receipt.asset,'object3d/sphere');
   assert.equal(receipt.path,'saved/openfilm/object3d-sphere/index.html');
   assert.equal(receipt.inserted,false);
-  await assert.rejects(()=>object3DCommand(['take',root,'object3d/not-real']),/Unknown built-in/);
+  await assert.rejects(()=>object3DCommand(['take',root,'object3d/not-real']),/not installed/);
  }finally{await rm(root,{recursive:true,force:true})}
 });
